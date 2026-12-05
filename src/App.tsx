@@ -802,6 +802,7 @@ function App() {
         profile={profile}
         theme={theme}
         language={language}
+        onLanguageChange={setLanguage}
         onThemeChange={changeTheme}
         onClose={() => setIsProfileOpen(false)}
         onSave={(savedProfile) => {

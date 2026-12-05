@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { KeyRound, Save, X } from 'lucide-react'
 import type { ThemePreference, UserProfile } from '../types'
-import { translations, type Language } from '../i18n/translations'
+import { isLanguage, translations, type Language } from '../i18n/translations'
 
 const PROFILE_STORAGE_KEY = 'fatburner-profile'
 const GEMINI_KEY_STORAGE_KEY = 'gemini-api-key'
@@ -11,6 +11,7 @@ export interface ProfileModalProps {
   profile: UserProfile
   theme: ThemePreference
   language: Language
+  onLanguageChange: (language: Language) => void
   onThemeChange: (theme: ThemePreference) => void
   onClose: () => void
   onSave: (profile: UserProfile, apiKey: string) => void
@@ -21,6 +22,7 @@ export function ProfileModal({
   profile,
   theme,
   language,
+  onLanguageChange,
   onThemeChange,
   onClose,
   onSave,
@@ -126,6 +128,23 @@ export function ProfileModal({
             </button>
           </div>
         </fieldset>
+
+        <label className="mt-4 block text-sm font-semibold text-stone-700">
+          {t.language}
+          <select
+            value={language}
+            onChange={(event) => {
+              if (isLanguage(event.target.value)) {
+                onLanguageChange(event.target.value)
+              }
+            }}
+            className="mt-2 h-11 w-full rounded-2xl border border-stone-200 bg-stone-50 px-4 text-stone-800 outline-none focus:border-emerald-400"
+          >
+            <option value="uk">Українська</option>
+            <option value="en">English</option>
+            <option value="ru">Русский</option>
+          </select>
+        </label>
 
         <div className="grid grid-cols-2 gap-3">
           <label className="col-span-2 text-sm font-semibold text-stone-700">
