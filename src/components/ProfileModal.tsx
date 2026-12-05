@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { KeyRound, Save, X } from 'lucide-react'
 import type { ThemePreference, UserProfile } from '../types'
+import { translations, type Language } from '../i18n/translations'
 
 const PROFILE_STORAGE_KEY = 'fatburner-profile'
 const GEMINI_KEY_STORAGE_KEY = 'gemini-api-key'
@@ -9,6 +10,7 @@ export interface ProfileModalProps {
   isOpen: boolean
   profile: UserProfile
   theme: ThemePreference
+  language: Language
   onThemeChange: (theme: ThemePreference) => void
   onClose: () => void
   onSave: (profile: UserProfile, apiKey: string) => void
@@ -18,10 +20,12 @@ export function ProfileModal({
   isOpen,
   profile,
   theme,
+  language,
   onThemeChange,
   onClose,
   onSave,
 }: ProfileModalProps) {
+  const t = translations[language]
   const [draft, setDraft] = useState<UserProfile>(profile)
   const [apiKey, setApiKey] = useState(
     () => localStorage.getItem(GEMINI_KEY_STORAGE_KEY) ?? '',
@@ -77,17 +81,17 @@ export function ProfileModal({
         <div className="mb-6 flex items-center justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-600">
-              Настройки
+              {t.settings}
             </p>
             <h2 id="profile-title" className="mt-1 text-xl font-bold text-stone-800">
-              Профиль и API
+              {t.profileAndApi}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="grid size-10 place-items-center rounded-full bg-stone-100 text-stone-500 transition-all duration-300 hover:bg-orange-50 hover:text-orange-500 active:scale-[0.98]"
-            aria-label="Закрыть"
+            aria-label={t.close}
           >
             <X size={20} />
           </button>
@@ -95,7 +99,7 @@ export function ProfileModal({
 
         <fieldset className="mt-5">
           <legend className="mb-2 text-sm font-semibold text-stone-700">
-            Тема приложения
+            {t.appTheme}
           </legend>
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -107,7 +111,7 @@ export function ProfileModal({
                   : 'border-stone-200 bg-stone-50 text-stone-500'
               }`}
             >
-              🐰 Кролик
+              {t.rabbit}
             </button>
             <button
               type="button"
@@ -118,14 +122,14 @@ export function ProfileModal({
                   : 'border-stone-200 bg-stone-50 text-stone-500'
               }`}
             >
-              🐈‍⬛ Чёрный кот
+              {t.blackCat}
             </button>
           </div>
         </fieldset>
 
         <div className="grid grid-cols-2 gap-3">
           <label className="col-span-2 text-sm font-semibold text-stone-700">
-            Пол
+            {t.gender}
             <select
               value={draft.gender}
               onChange={(event) =>
@@ -136,15 +140,15 @@ export function ProfileModal({
               }
               className="mt-2 h-12 w-full rounded-2xl border border-stone-200 bg-stone-50 px-4 text-stone-800 outline-none focus:border-emerald-400"
             >
-              <option value="male">Мужской</option>
-              <option value="female">Женский</option>
+              <option value="male">{t.male}</option>
+              <option value="female">{t.female}</option>
             </select>
           </label>
 
           {([
-            ['age', 'Возраст', 'лет'],
-            ['height', 'Рост', 'см'],
-            ['weight', 'Вес', 'кг'],
+            ['age', t.age, t.years],
+            ['height', t.height, t.centimeters],
+            ['weight', t.weight, t.kilograms],
           ] as const).map(([field, label, unit]) => (
             <label key={field} className="text-sm font-semibold text-stone-700">
               {label}
@@ -165,7 +169,7 @@ export function ProfileModal({
           ))}
 
           <label className="col-span-2 text-sm font-semibold text-stone-700">
-            Активность
+            {t.activity}
             <select
               value={draft.activity}
               onChange={(event) =>
@@ -176,16 +180,16 @@ export function ProfileModal({
               }
               className="mt-2 h-12 w-full rounded-2xl border border-stone-200 bg-stone-50 px-4 text-stone-800 outline-none focus:border-emerald-400"
             >
-              <option value="sedentary">Минимальная</option>
-              <option value="light">Легкая</option>
-              <option value="moderate">Средняя</option>
-              <option value="active">Высокая</option>
-              <option value="very_active">Очень высокая</option>
+              <option value="sedentary">{t.activitySedentary}</option>
+              <option value="light">{t.activityLight}</option>
+              <option value="moderate">{t.activityModerate}</option>
+              <option value="active">{t.activityActive}</option>
+              <option value="very_active">{t.activityVeryActive}</option>
             </select>
           </label>
 
           <label className="col-span-2 text-sm font-semibold text-stone-700">
-            Цель
+            {t.goal}
             <select
               value={draft.goal}
               onChange={(event) =>
@@ -196,19 +200,19 @@ export function ProfileModal({
               }
               className="mt-2 h-12 w-full rounded-2xl border border-stone-200 bg-stone-50 px-4 text-stone-800 outline-none focus:border-emerald-400"
             >
-              <option value="lose">Похудение</option>
-              <option value="maintain">Поддержание веса</option>
-              <option value="gain">Набор массы</option>
+              <option value="lose">{t.goalOptionLose}</option>
+              <option value="maintain">{t.goalOptionMaintain}</option>
+              <option value="gain">{t.goalOptionGain}</option>
             </select>
           </label>
         </div>
 
         <details className="mt-5 rounded-2xl border border-stone-200 bg-stone-50 p-4">
           <summary className="cursor-pointer text-sm font-semibold text-stone-700">
-            Свой API-ключ (опционально)
+            {t.personalApiKey}
           </summary>
           <p className="mt-3 text-xs leading-relaxed text-stone-500">
-            По умолчанию используется встроенный сервер приложения.
+            {t.defaultApiInfo}
           </p>
           <div className="mt-3 flex h-12 items-center rounded-2xl border border-stone-200 bg-white px-4 focus-within:border-emerald-400">
             <KeyRound size={17} className="mr-3 text-stone-400" />
@@ -217,13 +221,13 @@ export function ProfileModal({
               type="password"
               value={apiKey}
               onChange={(event) => setApiKey(event.target.value)}
-              placeholder="Введите личный API-ключ"
+              placeholder={t.apiKeyPlaceholder}
               autoComplete="off"
               className="min-w-0 flex-1 bg-transparent text-sm outline-none"
             />
           </div>
           <p className="mt-2 text-xs leading-relaxed text-stone-400">
-            Ключ хранится только в localStorage этого браузера.
+            {t.apiKeyStorageInfo}
           </p>
         </details>
 
@@ -232,7 +236,7 @@ export function ProfileModal({
           className="mt-6 flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#4CAF82] to-[#67B990] font-bold text-white shadow-[0_10px_24px_rgba(76,175,130,0.22)] transition-all duration-300 hover:brightness-[0.98] active:scale-[0.98]"
         >
           <Save size={18} />
-          Сохранить
+          {t.save}
         </button>
       </form>
     </div>

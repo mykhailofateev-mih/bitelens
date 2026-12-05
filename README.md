@@ -2,6 +2,16 @@
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
+## BiteLens configuration
+
+The app uses `GEMINI_API_KEY` for its Gemini-powered nutrition assistant. Copy
+`.env.example` as a reference, then configure the key as a Pages Function secret
+in production. For local Cloudflare Pages development, put the key in
+`.dev.vars`; local secret files are excluded from git.
+
+The interface supports Russian, Ukrainian, and English. The selected language
+is saved in the browser and is also used for generated assistant responses.
+
 Currently, two official plugins are available:
 
 - [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)

@@ -13,6 +13,7 @@ import {
 } from './services/geminiService'
 import type { ChatMessage, DailyFoodLog, FoodMealEntry, ThemePreference, UserProfile } from './types'
 import { calculateMacros, calculateTDEE, getBMIInfo } from './utils/nutritionMath'
+import { isLanguage, translations, type Language } from './i18n/translations'
 
 const DEFAULT_PROFILE: UserProfile = {
   gender: 'female',
@@ -25,9 +26,24 @@ const DEFAULT_PROFILE: UserProfile = {
 
 const CHAT_STORAGE_KEY = 'fatburner-chat-history'
 const THEME_STORAGE_KEY = 'fatburner-theme'
+const LANGUAGE_STORAGE_KEY = 'fatburner-language'
 
 function loadTheme(): ThemePreference {
   return localStorage.getItem(THEME_STORAGE_KEY) === 'cat' ? 'cat' : 'rabbit'
+}
+
+function loadLanguage(): Language {
+  const savedLanguage = localStorage.getItem(LANGUAGE_STORAGE_KEY)
+  if (savedLanguage && isLanguage(savedLanguage)) return savedLanguage
+
+  for (const browserLanguage of [...navigator.languages, navigator.language]) {
+    const baseLanguage = browserLanguage.toLowerCase().split(/[-_]/, 1)[0]
+    if (baseLanguage === 'uk' || baseLanguage === 'ua') return 'uk'
+    if (baseLanguage === 'en') return 'en'
+    if (baseLanguage === 'ru') return 'ru'
+  }
+
+  return 'ru'
 }
 
 function getLocalDateString(date = new Date()) {
@@ -127,6 +143,7 @@ function App() {
   const today = getLocalDateString()
   const [profile, setProfile] = useState<UserProfile>(loadProfile)
   const [theme, setTheme] = useState<ThemePreference>(loadTheme)
+  const [language, setLanguage] = useState<Language>(loadLanguage)
   const [isProfileOpen, setIsProfileOpen] = useState(false)
   const [todayLog, setTodayLog] = useState<DailyFoodLog>(() => loadTodayLog(today))
   const [chatHistory, setChatHistory] = useState<ChatMessage[]>(loadChatHistory)
@@ -140,11 +157,18 @@ function App() {
   const chatEndRef = useRef<HTMLDivElement>(null)
   const pendingImageRef = useRef<PendingImage | null>(null)
   const attachImageFileRef = useRef<(file: File) => void>(() => {})
+  const t = translations[language]
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     localStorage.setItem(THEME_STORAGE_KEY, theme)
   }, [theme])
+
+  useEffect(() => {
+    document.documentElement.lang = language
+    document.title = t.appTitle
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, language)
+  }, [language, t.appTitle])
 
   const changeTheme = (nextTheme: ThemePreference) => {
     setTheme(nextTheme)
@@ -271,6 +295,7 @@ function App() {
       const result = await sendGeminiMessage({
         apiKey,
         profile,
+        language,
         todayLog,
         history,
         message: text,
@@ -281,7 +306,7 @@ function App() {
     } catch (error) {
       return makeChatMessage(
         'assistant',
-        error instanceof Error ? error.message : 'Не удалось обратиться к Gemini',
+        error instanceof Error ? error.message : t.errorGeminiRequest,
       )
     }
   }
@@ -297,12 +322,12 @@ function App() {
 
     const imageToSend = pendingImage
     const displayText = imageToSend
-      ? `[Фото блюда]${text ? ` ${text}` : ''}`
+      ? `${t.imageMessageLabel}${text ? ` ${text}` : ''}`
       : text
     let imageThumbnail: string | undefined
     if (imageToSend) {
       try {
-        imageThumbnail = await createImageThumbnail(imageToSend.file)
+        imageThumbnail = await createImageThumbnail(imageToSend.file, language)
       } catch {
         imageThumbnail = undefined
       }
@@ -317,9 +342,9 @@ function App() {
     let assistantMessage: ChatMessage
     try {
       if (imageToSend) {
-        const imageBase64 = await compressImage(imageToSend.file)
+        const imageBase64 = await compressImage(imageToSend.file, 800, 0.7, language)
         assistantMessage = await requestGemini(
-          text || 'Оцени это блюдо и посчитай КБЖУ.',
+          text || t.imageQuestion,
           nextHistory,
           imageBase64,
         )
@@ -329,7 +354,7 @@ function App() {
     } catch (error) {
       assistantMessage = makeChatMessage(
         'assistant',
-        error instanceof Error ? error.message : 'Не удалось обработать фото',
+        `${t.errorImageProcess}${error instanceof Error ? `: ${error.message}` : ''}`,
       )
     }
 
@@ -415,16 +440,16 @@ function App() {
           <aside className="lg:col-span-5 lg:min-h-0 lg:overflow-y-auto">
             <header className="flex items-center justify-between pb-4 pt-6 lg:pt-1">
               <div>
-                <p className="text-sm font-medium text-stone-500">Сегодня</p>
+                <p className="text-sm font-medium text-stone-500">{t.today}</p>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
-                  <h1 className="text-2xl font-black text-stone-800">Мой рацион</h1>
+                  <h1 className="text-2xl font-black text-stone-800">{t.myDiet}</h1>
                   <span
                     className={`flex size-8 items-center justify-center rounded-full border text-lg shadow-sm ${
                       theme === 'cat'
                         ? 'border-violet-500/40 bg-zinc-900'
                         : 'border-orange-200/60 bg-orange-50'
                     }`}
-                    aria-label={theme === 'cat' ? 'Чёрный кот-помощник' : 'Кролик-помощник'}
+                    aria-label={theme === 'cat' ? t.catHelper : t.rabbitHelper}
                   >
                     {theme === 'cat' ? '🐈‍⬛' : '🐰'}
                   </span>
@@ -434,14 +459,37 @@ function App() {
                       : 'border border-stone-200/70 bg-white text-stone-500'
                   }`}>
                     {profile.goal === 'lose'
-                      ? 'Сброс веса'
+                      ? t.goalLose
                       : profile.goal === 'gain'
-                        ? 'Набор массы'
-                        : 'Поддержание'} · ИМТ {bmi.bmi.toFixed(1)}
+                        ? t.goalGain
+                        : t.goalMaintain} · {t.bmi} {bmi.bmi.toFixed(1)} · {
+                      bmi.category === 'underweight'
+                        ? t.bmiUnderweight
+                        : bmi.category === 'normal'
+                          ? t.bmiNormal
+                          : t.bmiOverweight
+                    }
                   </span>
                 </div>
               </div>
               <div className="flex items-center gap-2">
+                <select
+                  value={language}
+                  onChange={(event) => {
+                    if (isLanguage(event.target.value)) setLanguage(event.target.value)
+                  }}
+                  className={`h-11 w-[62px] rounded-full border px-2 text-xs font-bold shadow-sm outline-none focus:border-emerald-400 ${
+                    theme === 'cat'
+                      ? 'border-zinc-700 bg-zinc-900 text-zinc-100'
+                      : 'border-stone-200/70 bg-white text-stone-700'
+                  }`}
+                  aria-label={t.language}
+                  title={t.language}
+                >
+                  <option value="ru">RU</option>
+                  <option value="uk">UK</option>
+                  <option value="en">EN</option>
+                </select>
                 <button
                   type="button"
                   onClick={() => changeTheme(theme === 'rabbit' ? 'cat' : 'rabbit')}
@@ -450,8 +498,8 @@ function App() {
                       ? 'border-violet-500/40 bg-zinc-900'
                       : 'border-stone-200/70 bg-white'
                   }`}
-                  aria-label="Сменить тему"
-                  title="Сменить тему"
+                  aria-label={t.changeTheme}
+                  title={t.changeTheme}
                 >
                   {theme === 'cat' ? '🐈‍⬛' : '🐰'}
                 </button>
@@ -463,7 +511,7 @@ function App() {
                       ? 'border-zinc-700 bg-zinc-900 text-zinc-300'
                       : 'border-stone-200/70 bg-white text-stone-500'
                   }`}
-                  aria-label="Открыть профиль"
+                  aria-label={t.openProfile}
                 >
                   <Settings size={20} />
                 </button>
@@ -473,11 +521,11 @@ function App() {
             <section className="theme-card overflow-hidden rounded-3xl border border-stone-200/70 bg-white p-5 shadow-sm">
           <div className="flex items-start justify-between">
             <div>
-              <p className="text-sm text-stone-500">Съедено за сегодня</p>
+              <p className="text-sm text-stone-500">{t.caloriesEatenToday}</p>
               <p className="mt-1 text-3xl font-black">
                 {todayLog.calories}
                 <span className="ml-1 text-base font-semibold text-stone-500">
-                  / {dailyTarget} ккал
+                  / {dailyTarget} {t.calories}
                 </span>
               </p>
             </div>
@@ -499,14 +547,14 @@ function App() {
 
           <div className="mt-5 grid grid-cols-3 gap-3">
             {[
-              ['Б', todayLog.protein, macros.protein, proteinPercent, '#9ee7a1'],
-              ['Ж', todayLog.fat, macros.fat, fatPercent, '#f1bd74'],
-              ['У', todayLog.carbs, macros.carbs, carbsPercent, '#79aee9'],
+              [t.proteinShort, todayLog.protein, macros.protein, proteinPercent, '#9ee7a1'],
+              [t.fatShort, todayLog.fat, macros.fat, fatPercent, '#f1bd74'],
+              [t.carbsShort, todayLog.carbs, macros.carbs, carbsPercent, '#79aee9'],
             ].map(([label, current, target, percent, color]) => (
               <div key={String(label)} className="rounded-2xl bg-stone-50 px-3 py-3">
                 <div className="mb-2 flex items-end justify-between">
                   <p className="text-xs font-bold text-stone-600">{label}</p>
-                  <p className="text-xs text-stone-400">{String(current)}/{String(target)}г</p>
+                  <p className="text-xs text-stone-400">{String(current)}/{String(target)}{t.grams}</p>
                 </div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-stone-200">
                   <div
@@ -525,7 +573,7 @@ function App() {
               className="mt-4 flex h-9 w-full items-center justify-center gap-2 rounded-xl border border-stone-200/70 bg-stone-50 text-xs font-bold text-stone-500"
             >
               <RotateCcw size={14} />
-              Отменить «{lastMeal.name}»
+              {t.undoMeal.replace('{name}', lastMeal.name)}
             </button>
           )}
         </section>
@@ -537,7 +585,7 @@ function App() {
             className="flex h-12 w-full items-center justify-between px-4 text-sm font-bold"
             aria-expanded={isMealsOpen}
           >
-            <span>Съедено сегодня ({todayLog.meals?.length ?? 0})</span>
+            <span>{t.mealsEatenToday.replace('{count}', String(todayLog.meals?.length ?? 0))}</span>
             <ChevronDown
               size={17}
               className={`text-stone-400 transition-transform duration-300 ${isMealsOpen ? 'rotate-180' : ''}`}
@@ -553,7 +601,7 @@ function App() {
               <div className="border-t border-stone-100 px-3 py-2">
               {(todayLog.meals?.length ?? 0) === 0 ? (
                 <p className="py-3 text-center text-xs text-stone-400">
-                  Пока нет приемов пищи
+                  {t.noMeals}
                 </p>
               ) : (
                 [...(todayLog.meals ?? [])].reverse().map((meal) => (
@@ -571,14 +619,14 @@ function App() {
                         </span>
                       </div>
                       <p className="mt-0.5 text-xs text-stone-500">
-                        {meal.calories} ккал · Б {meal.protein} · Ж {meal.fat} · У {meal.carbs}
+                        {meal.calories} {t.calories} · {t.proteinShort} {meal.protein} · {t.fatShort} {meal.fat} · {t.carbsShort} {meal.carbs}
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => deleteMeal(meal.id)}
                       className="grid size-8 shrink-0 place-items-center rounded-full bg-stone-100 text-stone-400 transition hover:bg-orange-100 hover:text-orange-500"
-                      aria-label={`Удалить ${meal.name}`}
+                      aria-label={t.deleteMeal.replace('{name}', meal.name)}
                     >
                       <X size={15} />
                     </button>
@@ -596,9 +644,9 @@ function App() {
           <div className="mb-3 flex items-center justify-between">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-stone-400">
-                ИИ-помощник
+                {t.aiAssistant}
               </p>
-              <h2 className="mt-1 font-black">Чат по питанию</h2>
+              <h2 className="mt-1 font-black">{t.nutritionChat}</h2>
             </div>
             <button
               type="button"
@@ -611,7 +659,7 @@ function App() {
               disabled={chatHistory.length === 0}
             >
               <Trash2 size={14} />
-              Очистить
+              {t.clear}
             </button>
           </div>
 
@@ -622,9 +670,9 @@ function App() {
                   🐰
                   <Utensils size={20} />
                 </div>
-                <p className="mt-3 text-sm font-bold text-stone-800">Готов записать еду</p>
+                <p className="mt-3 text-sm font-bold text-stone-800">{t.readyToLogFood}</p>
                 <p className="mt-1 text-xs leading-relaxed text-stone-400">
-                  Пришли фото или опиши блюдо обычным текстом.
+                  {t.chatWelcome}
                 </p>
               </div>
             )}
@@ -646,7 +694,7 @@ function App() {
                   {chatMessage.imageThumbnail && (
                     <img
                       src={chatMessage.imageThumbnail}
-                      alt="Миниатюра прикрепленного блюда"
+                      alt={t.attachedFoodThumbnail}
                       className="mb-2 max-h-40 w-full rounded-xl object-cover"
                     />
                   )}
@@ -665,7 +713,7 @@ function App() {
                   role="status"
                   aria-live="polite"
                 >
-                  <span>Анализирую</span>
+                  <span>{t.analyzing}</span>
                   <span className="typing-dots flex items-center gap-1" aria-hidden="true">
                     <i />
                     <i />
@@ -693,7 +741,7 @@ function App() {
               className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#4CAF82] to-[#67B990] text-base font-black text-white shadow-[0_10px_24px_rgba(76,175,130,0.28)] transition-transform transition-colors duration-300 active:scale-[0.98] disabled:opacity-60"
             >
               <Camera size={21} />
-              Сфоткать / Загрузить еду
+              {t.takeOrUploadFood}
             </button>
             {pendingImage && (
               <div className={`message-slide-in mt-2 flex items-center gap-3 rounded-2xl p-2 shadow-sm ${
@@ -703,21 +751,21 @@ function App() {
               }`}>
                 <img
                   src={pendingImage.previewUrl}
-                  alt="Прикрепленное блюдо"
+                  alt={t.attachedFood}
                   className="size-12 rounded-xl object-cover"
                 />
                 <p className={`min-w-0 flex-1 text-xs leading-relaxed ${
                   theme === 'cat' ? 'text-zinc-300' : 'text-stone-500'
                 }`}>
-                  Фото прикреплено
+                  {t.photoAttached}
                   <br />
-                  Напиши вопрос или нажми Отправить
+                  {t.photoPrompt}
                 </p>
                 <button
                   type="button"
                   onClick={removePendingImage}
                   className="grid size-8 shrink-0 place-items-center rounded-full bg-stone-100 text-stone-500"
-                  aria-label="Удалить прикрепленное фото"
+                  aria-label={t.removeAttachedPhoto}
                 >
                   ×
                 </button>
@@ -727,7 +775,7 @@ function App() {
               <input
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
-                placeholder="Напиши, что съел..."
+                placeholder={t.messagePlaceholder}
                 className={`h-12 min-w-0 flex-1 rounded-2xl px-4 text-sm outline-none ${
                   theme === 'cat'
                     ? 'border border-zinc-700 bg-zinc-800 text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-400'
@@ -738,7 +786,7 @@ function App() {
                 type="submit"
                 disabled={(!message.trim() && !pendingImage) || isSending}
                 className="grid size-12 place-items-center rounded-2xl bg-emerald-500 text-white shadow-sm disabled:opacity-40"
-                aria-label="Отправить сообщение"
+                aria-label={t.sendMessage}
               >
                 <Send size={19} />
               </button>
@@ -753,6 +801,7 @@ function App() {
         isOpen={isProfileOpen}
         profile={profile}
         theme={theme}
+        language={language}
         onThemeChange={changeTheme}
         onClose={() => setIsProfileOpen(false)}
         onSave={(savedProfile) => {

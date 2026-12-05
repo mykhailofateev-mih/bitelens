@@ -1,3 +1,5 @@
+import { isLanguage, translations, type Language } from '../../src/i18n/translations'
+
 interface ChatEnvironment {
   GEMINI_API_KEY?: string
 }
@@ -21,22 +23,61 @@ export function onRequestOptions(): Response {
 }
 
 export async function onRequestPost(context: ChatContext): Promise<Response> {
-  const apiKey = context.env.GEMINI_API_KEY
-  if (!apiKey) {
-    return new Response(
-      JSON.stringify({ error: 'Серверный GEMINI_API_KEY не настроен' }),
-      {
-        status: 500,
-        headers: {
-          ...corsHeaders,
-          'Content-Type': 'application/json',
-        },
-      },
-    )
-  }
-
+  let language: Language = 'ru'
   try {
-    const body = await context.request.json()
+    const body: unknown = await context.request.json()
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return new Response(
+        JSON.stringify({ error: translations[language].errorInvalidRequestBody }),
+        {
+          status: 400,
+          headers: {
+            ...corsHeaders,
+            'Content-Type': 'application/json',
+          },
+        },
+      )
+    }
+
+    const { language: requestedLanguage, ...geminiPayload } = body as Record<
+      string,
+      unknown
+    >
+    if (typeof requestedLanguage === 'string' && isLanguage(requestedLanguage)) {
+      language = requestedLanguage
+    }
+
+    const apiKey = context.env.GEMINI_API_KEY
+    if (!apiKey) {
+      return new Response(
+        JSON.stringify({ error: translations[language].errorServerKeyMissing }),
+        {
+          status: 500,
+          headers: {
+            ...corsHeaders,
+            'Content-Type': 'application/json',
+          },
+        },
+      )
+    }
+
+    const currentInstruction = geminiPayload.systemInstruction
+    const instruction =
+      currentInstruction &&
+      typeof currentInstruction === 'object' &&
+      !Array.isArray(currentInstruction)
+        ? (currentInstruction as { parts?: unknown }).parts
+        : undefined
+    const existingParts = Array.isArray(instruction) ? instruction : []
+    const localizedPayload = {
+      ...geminiPayload,
+      systemInstruction: {
+        parts: [
+          ...existingParts,
+          { text: translations[language].promptLanguage },
+        ],
+      },
+    }
     const response = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
       {
@@ -44,7 +85,7 @@ export async function onRequestPost(context: ChatContext): Promise<Response> {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify(body),
+        body: JSON.stringify(localizedPayload),
       },
     )
     const data = await response.text()
@@ -61,8 +102,8 @@ export async function onRequestPost(context: ChatContext): Promise<Response> {
       JSON.stringify({
         error:
           error instanceof Error
-            ? error.message
-            : 'Не удалось выполнить запрос к Gemini',
+            ? `${translations[language].errorServerRequest}: ${error.message}`
+            : translations[language].errorServerRequest,
       }),
       {
         status: 500,

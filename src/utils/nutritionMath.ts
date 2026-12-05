@@ -5,7 +5,6 @@ export type BMICategory = 'underweight' | 'normal' | 'overweight'
 export interface BMIResult {
   bmi: number
   category: BMICategory
-  label: 'Недобор' | 'Норма' | 'Перебор'
 }
 
 export function calculateBMI(weight: number, heightCm: number): number
@@ -36,14 +35,8 @@ export function getBMICategory(bmi: number): BMICategory {
 export function getBMIInfo(weight: number, heightCm: number): BMIResult {
   const bmi = calculateBMI(weight, heightCm)
   const category = getBMICategory(bmi)
-  const label =
-    category === 'underweight'
-      ? 'Недобор'
-      : category === 'normal'
-        ? 'Норма'
-        : 'Перебор'
 
-  return { bmi, category, label }
+  return { bmi, category }
 }
 
 export function calculateBMR(profile: UserProfile): number {
